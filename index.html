@@ -1068,34 +1068,28 @@ var MUSIC={muted:false, userPaused:false, armed:false};
     'https://fastly.jsdelivr.net/gh/qmpzla123/Four_Crossings_of_Chishui_River@main/'
   ];
   var ji=0;
-  function pick(base,slow){ return base + (slow?'sidu.m4a':'sidu.wav'); }
   function navTimeout(ms){ return new Promise(function(res){ setTimeout(function(){res('timeout');},ms); }); }
-  function probe(url,ms){
-    return Promise.race([
-      fetch(url,{method:'GET',headers:{'Range':'bytes=0-65535'},cache:'no-store'})
-        .then(function(r){ return r.ok?'ok':'bad'; }),
-      navTimeout(ms)
-    ]).then(function(v){ return v==='ok'; }).catch(function(){ return false; });
+  function applySrc(slow){
+    try{
+      var amb=document.getElementById('ambientAudio'),
+          sid=document.getElementById('siduAudio'),
+          vid=document.getElementById('cineVideo');
+      function src(el,rel){ if(el) el.src=JSD_BASE[ji]+rel; }
+      src(vid,'intro.mp4');
+      src(amb,'ambient'+(slow?'.m4a':'.wav'));
+      src(sid,'sidu'+(slow?'.m4a':'.wav'));
+      window.__slowNet=slow; window.__cdnIdx=ji;
+      if(slow){ setTimeout(function(){ try{ window.__parallelLoad(vid,'intro.mp4','video/mp4',3); }catch(e){} },400); }
+    }catch(e){}
   }
-  /* 1) 首页探速：拉64KB计时，>2s判定慢网 */
-  var t0=Date.now(), slow=false;
-  Promise.race([
-    fetch(location.origin+location.pathname,{cache:'no-store'}).then(function(r){return r.blob();}),
-    navTimeout(2500)
-  ]).then(function(b){
-    slow = (b==='timeout');
-    var amb=document.getElementById('ambientAudio'),
-        sid=document.getElementById('siduAudio'),
-        vid=document.getElementById('cineVideo');
-    function src(el,rel){ if(el) el.src=JSD_BASE[ji]+rel; }
-    src(vid,'intro.mp4');
-    setTimeout(function(){ window.__parallelLoad(vid,'intro.mp4','video/mp4',3); },400);
-    src(amb,'ambient'+(slow?'.m4a':'.wav'));
-    src(sid,'sidu'+(slow?'.m4a':'.wav'));
-    window.__slowNet=slow; window.__cdnIdx=ji;
-    /* 若页面已过DOMContentLoaded且脚本曾提前调用tryAuto，无需处理：src赋值晚于tryAuto时tryAuto会reject进armed，手势时play会用新src */
-  });
-  /* 2) 播放失败自动换CDN重试（最多2次） */
+  try{
+    if(typeof fetch!=='function'){ applySrc(false); return; }
+    Promise.race([
+      fetch(location.origin+location.pathname,{cache:'no-store'}).then(function(r){return r.blob();}),
+      navTimeout(2500)
+    ]).then(function(b){ applySrc(b==='timeout'); })
+      .catch(function(){ applySrc(false); });
+  }catch(e){ applySrc(false); }
   window.__mediaFail=function(el,rel){
     if(ji>=JSD_BASE.length-1) return false;
     ji++;
