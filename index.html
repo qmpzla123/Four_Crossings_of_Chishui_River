@@ -1067,7 +1067,9 @@ function musicAmbient(play){ var a=document.getElementById('ambientAudio'); if(!
 function musicSidu(play,fromStart){ var a=document.getElementById('siduAudio'); if(!a) return;
   if(play){ if(MUSIC.muted) return;
     if(fromStart){ try{a.currentTime=0;}catch(e){} }
-    var p=a.play(); if(p&&p.catch) p.catch(function(){}); }
+    var p=a.play();
+    if(p&&p.catch) p.catch(function(){ MUSIC_SIDU_RETRY=true; });
+    else if(a.paused) MUSIC_SIDU_RETRY=true; }
   else a.pause(); }
 function musicUpdateDisc(){ var d=document.getElementById('discBtn'); if(!d) return;
   var amb=document.getElementById('ambientAudio'), sidu=document.getElementById('siduAudio');
@@ -1189,11 +1191,23 @@ function opFullscreenShow(){
   var card=document.querySelector('.op-card');
   if(!opIsFs()){
     opEnterFs(); opFsHint();
-    setTimeout(function(){ if(!opState.playing) opPlay(); },150);
+    if(!opState.playing) opPlay(); /* 同步调用，保留用户手势供浏览器放行声音 */
   } else {
     if(!opState.playing) opPlay();
   }
 }
+/* sidu播放被自动播放策略拒绝时：挂起，待下一次用户手势立即重试 */
+var MUSIC_SIDU_RETRY=false;
+function musicSiduGuard(){
+  var a=document.getElementById('siduAudio'); if(!a) return;
+  if(a.paused && MUSIC_SIDU_RETRY && opState.playing && !MUSIC.muted){
+    MUSIC_SIDU_RETRY=false;
+    var p=a.play(); if(p&&p.catch) p.catch(function(){ MUSIC_SIDU_RETRY=true; });
+  }
+}
+['pointerdown','touchstart','keydown'].forEach(function(ev){
+  document.addEventListener(ev, musicSiduGuard, {once:false, passive:true});
+});
 document.addEventListener('dblclick',function(){ if(opIsFs()) opExitFs(); });
 document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&opIsFs()) opExitFs(); });
 document.addEventListener('fullscreenchange',function(){
