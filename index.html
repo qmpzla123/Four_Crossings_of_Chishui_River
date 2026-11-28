@@ -407,7 +407,7 @@
 
   <!-- 动态运镜片段：双沙盘大范围运镜（模拟成片效果） -->
   <div class="cinema bars" style="aspect-ratio:16/9">
-      <video id="cineVideo" src="intro.mp4" playsinline webkit-playsinline preload="auto"
+      <video id="cineVideo" playsinline webkit-playsinline preload="auto"
         style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000"></video>
       <div class="sub" id="sub">▶ 点击右下按钮，播放运镜片段</div>
       <button class="cinebtn" id="cineBtn" tabindex="-1" onclick="playCinema()">🎬 播放运镜</button>
@@ -423,8 +423,8 @@
   <div class="card"><p>1080P 战场全景：开场聚焦<b style="color:var(--gold)">瑞金</b> → 拉出全景、地名渐显、<b style="color:#a9c6e2">国军各部与红军<b>同时行动</b></b>（蓝实线同步生长）。左上角<b style="color:#a9c6e2">青天白日旗</b>随战局明暗（蒋介石视角），将领守地插<b style="color:#a9c6e2">蓝色小旗</b>，国军防线=<b style="color:#6fa8dc">蓝色方块</b>，红军防线=<b style="color:#ff5a5f">红色三角</b>，占领区插红旗、失守则旗面红渐变蓝，重要地点用<b style="color:var(--gold)">空心双圆</b>标出。</p></div>
 
   <div class="op-card">
-    <audio id="ambientAudio" loop preload="auto" src="ambient.wav"></audio>
-    <audio id="siduAudio" preload="auto" src="sidu.wav"></audio>
+    <audio id="ambientAudio" loop preload="auto"></audio>
+    <audio id="siduAudio" preload="auto"></audio>
     <svg id="opSvg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="opArrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
@@ -793,6 +793,7 @@ function playCinema(){
   sub.innerHTML='';
   var p=v.play();
   if(p&&p.catch) p.catch(function(){
+    if(window.__mediaFail && __mediaFail(v,'intro.mp4')){ setTimeout(function(){ playCinema(); },300); return; }
     sub.innerHTML='<span style="color:#ffd479">⚠ 视频加载失败：请刷新页面重试</span>';
     cinePlaying=false; btn.textContent='🎬 播放运镜';
   });
@@ -1059,6 +1060,48 @@ function opSpeed(){
 
 /* ---------- 音乐管理：氛围乐(雾里看史) + 推演乐(changzheng-sidu) ---------- */
 var MUSIC={muted:false, userPaused:false, armed:false};
+/* ---------- 媒体自适应装载：按网速选音源，失败自动换源/换CDN ---------- */
+(function(){
+  var JSD_BASE=[
+    '',                                   /* 主线：GitHub Pages */
+    'https://cdn.jsdelivr.net/gh/qmpzla123/Four_Crossings_of_Chishui_River@main/',
+    'https://fastly.jsdelivr.net/gh/qmpzla123/Four_Crossings_of_Chishui_River@main/'
+  ];
+  var ji=0;
+  function pick(base,slow){ return base + (slow?'sidu.m4a':'sidu.wav'); }
+  function navTimeout(ms){ return new Promise(function(res){ setTimeout(function(){res('timeout');},ms); }); }
+  function probe(url,ms){
+    return Promise.race([
+      fetch(url,{method:'GET',headers:{'Range':'bytes=0-65535'},cache:'no-store'})
+        .then(function(r){ return r.ok?'ok':'bad'; }),
+      navTimeout(ms)
+    ]).then(function(v){ return v==='ok'; }).catch(function(){ return false; });
+  }
+  /* 1) 首页探速：拉64KB计时，>2s判定慢网 */
+  var t0=Date.now(), slow=false;
+  Promise.race([
+    fetch(location.origin+location.pathname,{cache:'no-store'}).then(function(r){return r.blob();}),
+    navTimeout(2500)
+  ]).then(function(b){
+    slow = (b==='timeout');
+    var amb=document.getElementById('ambientAudio'),
+        sid=document.getElementById('siduAudio'),
+        vid=document.getElementById('cineVideo');
+    function src(el,rel){ if(el) el.src=JSD_BASE[ji]+rel; }
+    src(vid,'intro.mp4');
+    src(amb,'ambient'+(slow?'.m4a':'.wav'));
+    src(sid,'sidu'+(slow?'.m4a':'.wav'));
+    window.__slowNet=slow; window.__cdnIdx=ji;
+    /* 若页面已过DOMContentLoaded且脚本曾提前调用tryAuto，无需处理：src赋值晚于tryAuto时tryAuto会reject进armed，手势时play会用新src */
+  });
+  /* 2) 播放失败自动换CDN重试（最多2次） */
+  window.__mediaFail=function(el,rel){
+    if(ji>=JSD_BASE.length-1) return false;
+    ji++;
+    if(el){ el.src=JSD_BASE[ji]+rel; var p=el.play(); if(p&&p.catch)p.catch(function(){}); }
+    return true;
+  };
+})();
 function musicAmbient(play){ var a=document.getElementById('ambientAudio'); if(!a) return;
   if(play){ if(MUSIC.muted) return;
     if(play!=='UNMUTE'&&play!=='RETRY'){ MUSIC.armed=false; a.muted=false; }
