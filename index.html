@@ -1079,7 +1079,7 @@ var MUSIC={muted:false, userPaused:false, armed:false};
       src(amb,'ambient'+(slow?'.m4a':'.wav'));
       src(sid,'sidu'+(slow?'.m4a':'.wav'));
       window.__slowNet=slow; window.__cdnIdx=ji;
-      if(slow){ setTimeout(function(){ try{ window.__parallelLoad(vid,'intro.mp4','video/mp4',3); }catch(e){} },400); }
+      if(slow){ setTimeout(function(){ try{ window.__parallelLoad(vid,'intro.mp4','video/mp4'); }catch(e){} },400); }
     }catch(e){}
   }
   try{
@@ -1111,8 +1111,11 @@ var MUSIC={muted:false, userPaused:false, armed:false};
       if(!r.ok) throw 0;
       var total=+r.headers.get('Content-Length')||0;
       if(!total || total<3*1024*1024) throw 0;      /* 小文件不折腾 */
-      var cs=(chunkMB||3)*1024*1024, n=Math.ceil(total/cs);
-      if(n>12) n=12;                                 /* 并发上限12段 */
+      var n=18;                                      /* 目标18段并行 */
+      var cs=Math.ceil(total/n);
+      if(chunkMB && total/chunkMB/1024/1024 < n){    /* 指定了最小块粒度则少分段 */
+        cs=chunkMB*1024*1024; n=Math.ceil(total/cs);
+      }
       var parts=new Array(n), done=0;
       for(var k=0;k<n;k++)(function(k){
         var b0=k*cs, b1=Math.min(total,b0+cs)-1;
