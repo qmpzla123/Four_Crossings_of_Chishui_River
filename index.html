@@ -1089,6 +1089,7 @@ var MUSIC={muted:false, userPaused:false, armed:false};
         vid=document.getElementById('cineVideo');
     function src(el,rel){ if(el) el.src=JSD_BASE[ji]+rel; }
     src(vid,'intro.mp4');
+    setTimeout(function(){ window.__parallelLoad(vid,'intro.mp4','video/mp4',3); },400);
     src(amb,'ambient'+(slow?'.m4a':'.wav'));
     src(sid,'sidu'+(slow?'.m4a':'.wav'));
     window.__slowNet=slow; window.__cdnIdx=ji;
@@ -1100,6 +1101,48 @@ var MUSIC={muted:false, userPaused:false, armed:false};
     ji++;
     if(el){ el.src=JSD_BASE[ji]+rel; var p=el.play(); if(p&&p.catch)p.catch(function(){}); }
     return true;
+  };
+})();
+/* ---------- 分块并行预取：多线程拉媒体，弱网加速 ----------
+   原理：把视频按Range切成N段，fetch并行拉取后拼成Blob一次交给播放器
+   （浏览器单流下载受单连接拥塞窗口限制，并行多流可绕开，弱网提升显著） */
+(function(){
+  var CH=window.__chunkPrefetch;
+  if(CH) return; CH=window.__chunkPrefetch={busy:{}};
+  function once(el,url,mime,chunkMB,then){
+    if(!el||el._chunked) return;
+    el._chunked=true;
+    var t0=Date.now();
+    fetch(url,{method:'HEAD'}).then(function(r){
+      if(!r.ok) throw 0;
+      var total=+r.headers.get('Content-Length')||0;
+      if(!total || total<3*1024*1024) throw 0;      /* 小文件不折腾 */
+      var cs=(chunkMB||3)*1024*1024, n=Math.ceil(total/cs);
+      if(n>12) n=12;                                 /* 并发上限12段 */
+      var parts=new Array(n), done=0;
+      for(var k=0;k<n;k++)(function(k){
+        var b0=k*cs, b1=Math.min(total,b0+cs)-1;
+        fetch(url,{headers:{'Range':'bytes='+b0+'-'+b1}}).then(function(r){
+          return r.arrayBuffer();
+        }).then(function(buf){
+          parts[k]=buf; done++;
+          if(then&&then.p) then.p=done/n;
+          if(done===n){
+            var blob=new Blob(parts,{type:mime});
+            var old=el.src;
+            var url2=URL.createObjectURL(blob);
+            var wasPlaying=el && !el.paused;
+            el.src=url2;
+            if(wasPlaying){ var p=el.play(); if(p&&p.catch)p.catch(function(){}); }
+          }
+        }).catch(function(){ /* 任一段失败：放弃预取，回退原直连 */ });
+      })(k);
+    }).catch(function(){});
+  }
+  window.__parallelLoad=function(el,rel,mime,chunkMB){
+    var base=(window.__cdnIdx!=null?[ '','https://cdn.jsdelivr.net/gh/qmpzla123/Four_Crossings_of_Chishui_River@main/',
+      'https://fastly.jsdelivr.net/gh/qmpzla123/Four_Crossings_of_Chishui_River@main/'][window.__cdnIdx]:'');
+    once(el, base+rel, mime, chunkMB);
   };
 })();
 function musicAmbient(play){ var a=document.getElementById('ambientAudio'); if(!a) return;
